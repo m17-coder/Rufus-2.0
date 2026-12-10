@@ -9,6 +9,7 @@
 #include <fcntl.h>
 #include <filesystem>
 #include <string>
+#include <string_view>
 #include <unistd.h>
 #include <vector>
 
@@ -264,9 +265,10 @@ bool pertenece_subconjunto_alpine(const std::string& ruta, bool es_dir, uint64_t
         rm == ".alpine-release") {
         return true;
     }
+    constexpr std::string_view kSufijoApkovl = ".apkovl.tar.gz";
     if (rm.find('/') == std::string::npos &&
-        rm.size() > 13 &&
-        rm.compare(rm.size() - 13, 13, ".apkovl.tar.gz") == 0) {
+        rm.size() > kSufijoApkovl.size() &&
+        rm.compare(rm.size() - kSufijoApkovl.size(), kSufijoApkovl.size(), kSufijoApkovl) == 0) {
         return true;
     }
     return false;

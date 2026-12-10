@@ -48,15 +48,26 @@ Ejecutables generados en `build/`:
 
 ## Uso
 
+### 1. Identificar tu memoria USB
+```sh
+cd "/home/Pabl000/SO2026C/Rufus 2.0"
+lsblk -d -o NAME,SIZE,MODEL,TRAN,RM
+```
+> Identifica cuál es tu memoria USB (por ejemplo `/dev/sdb`). En los comandos de QEMU más abajo, **reemplaza `/dev/sdX` por tu dispositivo real** (nunca uses el disco de tu sistema).
+
+### 2. Abrir la aplicación (`rufus2`)
 ```sh
 # Ejecución real (requiere privilegios root):
-sudo ./build/rufus2
+sudo "/home/Pabl000/SO2026C/Rufus 2.0/build/rufus2"
 
-# Opcional: precargar una imagen al iniciar:
-sudo ./build/rufus2 --image test_images/alpine-trampa-4gb.iso
+# Opcional: precargar Alpine estándar (~245 MiB):
+sudo "/home/Pabl000/SO2026C/Rufus 2.0/build/rufus2" --image "/home/Pabl000/SO2026C/Rufus 2.0/test_images/alpine-standard-3.21.3-x86_64.iso"
+
+# Opcional: precargar la ISO de prueba > 4 GiB (~4.54 GiB):
+sudo "/home/Pabl000/SO2026C/Rufus 2.0/build/rufus2" --image "/home/Pabl000/SO2026C/Rufus 2.0/test_images/alpine-trampa-4gb.iso"
 
 # Vista previa de la interfaz sin privilegios root (bloquea [Iniciar]):
-./build/rufus2 --readonly-ui
+"/home/Pabl000/SO2026C/Rufus 2.0/build/rufus2" --readonly-ui
 ```
 
 ---
@@ -68,19 +79,53 @@ sudo ./build/rufus2 --image test_images/alpine-trampa-4gb.iso
 chmod +x scripts/generar_iso_trampa.sh
 ./scripts/generar_iso_trampa.sh
 ```
-Esto descarga **Alpine Linux Standard (`x86_64`)** en `test_images/` y genera `test_images/alpine-trampa-4gb.iso` con `/payload_grande.bin` (~4.4 GiB) y `/demo.apkovl.tar.gz` (`/etc/issue` y `/etc/motd` personalizados).
+Esto descarga **Alpine Linux Standard (`x86_64`)** en `test_images/` y genera `test_images/alpine-trampa-4gb.iso` con `/payload_grande.bin` (4400 MiB, multi-extent) y `/demo.apkovl.tar.gz` (`/etc/issue` y `/etc/motd` personalizados).
 
-### 2. Probar arranque real en QEMU (BIOS y UEFI)
-Reemplaza `/dev/sdX` por tu memoria USB (o por una imagen de disco virtual):
-
+### 2. Preparar la USB antes de abrir QEMU
+Asegúrate de que ninguna partición de la USB esté montada en el sistema anfitrión:
 ```sh
-# Arranque BIOS (Legacy):
-qemu-system-x86_64 -machine pc -m 1024M -drive format=raw,file=/dev/sdX -boot order=c
-
-# Arranque UEFI (OVMF con copia local de variables):
-cp /usr/share/OVMF/OVMF_VARS_4M.fd /tmp/OVMF_VARS_rufus.fd
-qemu-system-x86_64 -machine q35 -m 1024M \
-  -drive if=pflash,format=raw,readonly=on,file=/usr/share/OVMF/OVMF_CODE_4M.fd \
-  -drive if=pflash,format=raw,file=/tmp/OVMF_VARS_rufus.fd \
-  -drive format=raw,file=/dev/sdX -boot order=c
+sudo umount /dev/sdX* 2>/dev/null || true
 ```
+
+### 3. Probar arranque real de la USB en QEMU (UEFI y BIOS)
+
+*(Si tu máquina o WSL no tiene aceleración KVM habilitada, quita `-enable-kvm` del comando).*
+
+#### Opción A — Arranque **UEFI** (FAT32 o NTFS, GPT o MBR)
+```sh
+# Modo rápido (disco directo):
+sudo qemu-system-x86_64 \
+  -enable-kvm -m 1024 \
+  -bios /usr/share/ovmf/OVMF.fd \
+  -drive file=/dev/sdX,format=raw
+
+# Simulando controlador USB 3.0 real:
+sudo qemu-system-x86_64 \
+  -enable-kvm -m 1024 \
+  -bios /usr/share/ovmf/OVMF.fd \
+  -device qemu-xhci \
+  -drive id=usbdisk,file=/dev/sdX,format=raw,if=none \
+  -device usb-storage,drive=usbdisk,bootindex=1
+```
+
+#### Opción B — Arranque **BIOS Legacy** (MBR o GPT + partición EF02)
+```sh
+# Modo rápido (disco directo):
+sudo qemu-system-x86_64 \
+  -enable-kvm -m 1024 \
+  -drive file=/dev/sdX,format=raw
+
+# Simulando dispositivo USB real:
+sudo qemu-system-x86_64 \
+  -enable-kvm -m 1024 \
+  -device qemu-xhci \
+  -drive id=usbdisk,file=/dev/sdX,format=raw,if=none \
+  -device usb-storage,drive=usbdisk,bootindex=1
+```
+
+### 4. Dentro de Alpine al arrancar la máquina virtual
+- En `localhost login:` escribe **`root`** y pulsa `Enter` (no tiene contraseña).
+- Para apagar la máquina virtual de forma limpia desde Alpine:
+  ```sh
+  poweroff
+  ```
